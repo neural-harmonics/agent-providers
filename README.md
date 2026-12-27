@@ -1,7 +1,11 @@
 # Agent Providers
 
-Agent Providers will be a Swift package for macOS apps that use locally installed Claude and Codex tools. Virgy and Terminal Kit will share executable discovery, model and reasoning options, provider requests, cancellation and MCP configuration.
+A Foundation-only macOS 14 Swift package for local Claude and Codex clients. Import `AgentProviders` and use `ProviderRegistry.shared` for the built-ins. To add a provider, subclass `BaseProvider`, conform to `ProviderImplementation` and pass the ordered registry to discovery. See [the external client test](Tests/ClientTests/RegistrationTests.swift).
 
-The calling app owns its conversations and decides which tools a provider can access. Terminal Kit will handle permissions for each terminal pane, while Virgy will manage project workflows.
+Use `CatalogClient.load` with a prepared process. The caller supplies its own launch environment, optional inference prompt and remote cleanup callback. `TerminalRequest` runs one bounded reply with the caller's process and the selected pane's socket and capability. The host owns conversations, tool approval and execution budgets.
 
-This repository currently documents the planned package. The working provider code is still in Virgy.
+Run the tests with full Xcode selected.
+
+```sh
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+```
