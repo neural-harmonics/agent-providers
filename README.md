@@ -9,3 +9,7 @@ Run the tests with full Xcode selected.
 ```sh
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
+
+## License
+
+Agent Providers is licensed under the [Apache License, Version 2.0](LICENSE) (`Apache-2.0`). The Claude Code and Codex command-line tools are installed separately and retain their own licenses.
