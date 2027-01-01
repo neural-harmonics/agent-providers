@@ -11,7 +11,7 @@ public enum ProviderDiscovery {
       includeVariants: false, registry: registry
     )
     .first {
-      $0 == previousPath || URL(fileURLWithPath: $0).lastPathComponent == provider.lowercased()
+      $0 == previousPath || URL(fileURLWithPath: $0).lastPathComponent == registry.find(provider)?.executableName
     }
   }
 
@@ -20,8 +20,8 @@ public enum ProviderDiscovery {
     environment: [String: String] = ProcessInfo.processInfo.environment,
     previousPath: String? = nil, includeVariants: Bool = true, registry: ProviderRegistry = .shared
   ) -> [String] {
-    let name = provider.lowercased()
     guard let adapter = registry.find(provider) else { return [] }
+    let name = adapter.executableName
     let files = FileManager.default
     func executable(_ path: String) -> Bool {
       guard path.hasPrefix("/"), files.isExecutableFile(atPath: path) else { return false }
@@ -35,6 +35,10 @@ public enum ProviderDiscovery {
       if executable(path), !result.contains(path) { result.append(path) }
     }
     if let previousPath { add(previousPath) }
+    if adapter.embedded, let directory = Bundle.main.executableURL?.deletingLastPathComponent() {
+      add(directory.appendingPathComponent(name).path)
+      add(directory.deletingLastPathComponent().appendingPathComponent("MacOS/" + name).path)
+    }
     var dirs = (environment["PATH"] ?? "").split(separator: ":").map(String.init).filter {
       $0.hasPrefix("/")
     }

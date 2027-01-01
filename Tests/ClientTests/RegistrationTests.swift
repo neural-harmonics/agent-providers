@@ -36,7 +36,7 @@ final class RegistrationTests: XCTestCase {
     }
 
     func testBuiltIns() throws {
-        XCTAssertEqual(ProviderRegistry.shared.names, ["Codex", "Claude"])
+        XCTAssertEqual(ProviderRegistry.shared.names, ["Codex", "Claude", "NHAgent"])
         let claude = ClaudeProvider()
         XCTAssertEqual(claude.option(["value": "default"])?.id, "")
         XCTAssertEqual(claude.option(["value": "default"])?.efforts, [])

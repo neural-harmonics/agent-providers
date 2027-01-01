@@ -10,12 +10,14 @@ public struct TerminalRequest {
   private let prompt: String
   private let binary: URL
   private let terminal: [String: String]
+  private let session: UUID?
   private let registry: ProviderRegistry
 
   public init(
     provider: String, executable: String, model: String? = nil, effort: String? = nil,
-    prompt: String, helper: URL, environment: [String: String], registry: ProviderRegistry = .shared
+    prompt: String, helper: URL, environment: [String: String], registry: ProviderRegistry = .shared, session: UUID? = nil
   ) {
+    self.session = session
     self.provider = provider
     path = executable
     modelID = model
@@ -41,27 +43,7 @@ public struct TerminalRequest {
     defer { try? FileManager.default.removeItem(at: dir) }
     process.executableURL = URL(fileURLWithPath: path)
     process.currentDirectoryURL = dir
-    switch provider {
-    case "Claude":
-      process.arguments = [
-        "-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
-        "--no-session-persistence",
-      ]
-    case "Codex":
-      process.arguments = [
-        "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--sandbox",
-        "read-only", "--disable", "shell_tool", "-",
-      ]
-    default: throw ProviderFailure("Choose a supported terminal provider.")
-    }
-    if let implementation = registry.find(provider), modelID != nil || effort != nil {
-      var arguments = process.arguments ?? []
-      let options = implementation.arguments(model: modelID, effort: effort)
-      arguments.insert(
-        contentsOf: options, at: provider == "Codex" ? arguments.count - 1 : arguments.count)
-      process.arguments = arguments
-    }
-
+    guard let adapter = registry.find(provider) else { throw POSIXError(.EINVAL) }
     var environment = process.environment ?? ProcessInfo.processInfo.environment
     for key in environment.keys where key.hasPrefix("OSA_") || key.hasPrefix("VIRGY_") {
       environment[key] = nil
@@ -70,24 +52,8 @@ public struct TerminalRequest {
       URL(fileURLWithPath: path).deletingLastPathComponent().path + ":"
       + (environment["PATH"] ?? "/usr/bin:/bin")
     environment.merge(terminal) { _, new in new }
-    if provider == "Claude" {
-      environment["MCP_TOOL_TIMEOUT"] = "86400000"
-      let variables = Dictionary(uniqueKeysWithValues: terminal.keys.map { ($0, "${" + $0 + "}") })
-      let config = ["mcpServers": ["terminal": ["command": binary.path, "env": variables]]]
-      let json = String(decoding: try JSONSerialization.data(withJSONObject: config), as: UTF8.self)
-      process.arguments =
-        (process.arguments ?? []) + ["--mcp-config", json, "--allowedTools", "mcp__terminal"]
-    } else {
-      let keys = String(decoding: try JSONEncoder().encode(terminal.keys.sorted()), as: UTF8.self)
-      process.arguments =
-        [
-          "-c", "mcp_servers.terminal.command=" + String(reflecting: binary.path),
-          "-c", "mcp_servers.terminal.env_vars=" + keys,
-          "-c", "mcp_servers.terminal.tool_timeout_sec=86400",
-          "-c", "mcp_servers.terminal.required=true",
-          "-c", "mcp_servers.terminal.default_tools_approval_mode=\"approve\"",
-        ] + (process.arguments ?? [])
-    }
+    process.arguments = try adapter.terminalArguments(model: modelID, effort: effort, helper: binary.path, environment: &environment)
+    if let session, adapter is RPCProvider { process.arguments = (process.arguments ?? []) + ["--session", session.uuidString] }
     process.environment = environment
     let input = dir.appendingPathComponent("request")
     try Data(prompt.utf8).write(to: input)

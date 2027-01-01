@@ -12,12 +12,26 @@ permissions:
   contents: read
 
 jobs:
+  linux:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    container: swift:6.3-noble@sha256:d537278870c89bf370127584b7953f11885b9255b64970e681f7473a7cebfbc6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: apt-get update -qq && apt-get install -y --no-install-recommends python3
+      - run: swift test && swift test --package-path NHAgent --disable-automatic-resolution
+      - run: sh Tests/Qualification/package.sh
+
   ci:
     uses: neural-harmonics/nh-ci/.github/workflows/swift-package.yml@main
   verify:
     name: NH agent-providers build and test
-    needs: ci
+    needs: [ci, linux]
     if: "!cancelled()"
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.ci.result }}" = success
+      - run: test "${{ needs.ci.result }}" = success && test "${{ needs.linux.result }}" = success
