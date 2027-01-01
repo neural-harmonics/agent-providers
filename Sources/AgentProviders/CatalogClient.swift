@@ -3,7 +3,7 @@ import Foundation
 public struct ProviderFailure: LocalizedError {
   public let message: String
   public var errorDescription: String? { message }
-  init(_ message: String) { self.message = message }
+  public init(_ message: String) { self.message = message }
 }
 
 public enum CatalogClient {
@@ -15,7 +15,6 @@ public enum CatalogClient {
     diagnostic: (Data) -> String = { _ in "Provider stopped before completing the protocol." },
     cleanup: () -> Void = {}
   ) throws -> [ModelOption] {
-    let provider = adapter.id
     let input = Pipe()
     let output = Pipe()
     let diagnostics = Pipe()
@@ -25,7 +24,9 @@ public enum CatalogClient {
     try Task.checkCancellation()
     try process.run()
     // A failed child may close stdin before initialization.
+    #if os(macOS)
     _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+    #endif
     defer {
       cleanup()
       try? input.fileHandleForWriting.close()
@@ -74,29 +75,7 @@ public enum CatalogClient {
         }
         if obj["error"] != nil { throw ProviderFailure("Protocol request failed.") }
         if testing, let prompt = inferencePrompt {
-          if provider == "Claude", obj["type"] as? String == "result" {
-            guard obj["is_error"] as? Bool != true else {
-              throw ProviderFailure("Inference failed.")
-            }
-            return result
-          }
-          if obj["id"] as? Int == 3,
-            let response = obj["result"] as? [String: Any],
-            let thread = response["thread"] as? [String: Any], let id = thread["id"] as? String
-          {
-            try send([
-              "id": 4, "method": "turn/start",
-              "params": ["threadId": id, "input": [["type": "text", "text": prompt]]],
-            ])
-          }
-          if obj["method"] as? String == "turn/completed" {
-            let params = obj["params"] as? [String: Any]
-            let turn = params?["turn"] as? [String: Any]
-            guard turn?["status"] as? String == "completed" else {
-              throw ProviderFailure("Inference failed.")
-            }
-            return result
-          }
+          if try adapter.inferenceCompleted(obj, prompt: prompt, send: send) { return result }
           continue
         }
         guard let page = try adapter.catalogPage(obj, send: send) else { continue }
@@ -107,14 +86,7 @@ public enum CatalogClient {
           guard !result.isEmpty else { throw ProviderFailure("Protocol returned no models.") }
           guard let prompt = inferencePrompt else { return result }
           testing = true
-          if provider == "Claude" {
-            try send(["type": "user", "message": ["role": "user", "content": prompt]])
-          } else {
-            try send([
-              "id": 3, "method": "thread/start",
-              "params": ["ephemeral": true, "sandbox": "read-only", "approvalPolicy": "never"],
-            ])
-          }
+          try adapter.beginInference(prompt, send: send)
           continue
         }
         guard cursors.insert(cursor).inserted else { throw POSIXError(.EPROTO) }

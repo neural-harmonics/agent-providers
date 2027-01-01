@@ -5,12 +5,16 @@ public struct ModelOption: Identifiable {
   public let name: String
   public let efforts: [String]
   public let isDefault: Bool
+  public let connection: String?
+  public let status: String?
 
-  public init(id: String, name: String, efforts: [String] = [], isDefault: Bool = false) {
+  public init(id: String, name: String, efforts: [String] = [], isDefault: Bool = false, connection: String? = nil, status: String? = nil) {
     self.id = id
     self.name = name
     self.efforts = efforts
     self.isDefault = isDefault
+    self.connection = connection
+    self.status = status
   }
 }
 
@@ -29,6 +33,9 @@ public typealias CatalogSender = ([String: Any]) throws -> Void
 open class BaseProvider {
   public let id: String
   public init(_ id: String) { self.id = id }
+  open var executableName: String { id.lowercased() }
+  open var embedded: Bool { false }
+  open var settings: [ProviderSettingsDescriptor] { [] }
   open var bundledExecutables: [String] { [] }
   open func arguments(model: String?, effort: String?) -> [String] {
     model.map { ["--model", $0] } ?? []
@@ -36,6 +43,9 @@ open class BaseProvider {
 }
 
 public protocol ProviderImplementation: AnyObject {
+  func beginInference(_ prompt: String, send: CatalogSender) throws
+  func inferenceCompleted(_ packet: ProviderMessage, prompt: String, send: CatalogSender) throws -> Bool
+  func terminalArguments(model: String?, effort: String?, helper: String, environment: inout [String:String]) throws -> [String]
   var catalogArguments: [String] { get }
   func initializeCatalog(_ send: CatalogSender) throws
   func catalogPage(_ obj: [String: Any], send: CatalogSender) throws -> CatalogPage?
@@ -130,7 +140,7 @@ public final class ClaudeProvider: BaseProvider, ProviderImplementation {
 }
 
 public struct ProviderRegistry {
-  public static let shared = ProviderRegistry(all: [CodexProvider(), ClaudeProvider()])
+  public static let shared = ProviderRegistry(all: [CodexProvider(), ClaudeProvider(), NHAgentProvider()])
   public let all: [AgentProvider]
   public init(all: [AgentProvider]) { self.all = all }
   public var names: [String] { all.map(\.id) }

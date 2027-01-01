@@ -1,0 +1,24 @@
+{
+  "originHash" : "288e7ab17fb534292461f855e714b7a5a808a5f81719b58f39f8bcb9e2cd67ff",
+  "pins" : [
+    {
+      "identity" : "swarm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/christopherkarani/Swarm.git",
+      "state" : {
+        "revision" : "9abc40b3eceb7149fb504b07eed981341b4a8c44",
+        "version" : "0.6.6"
+      }
+    },
+    {
+      "identity" : "swift-log",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-log.git",
+      "state" : {
+        "revision" : "a8e21d20ba39cdcbd148faf0ea78c7c28206449c",
+        "version" : "1.18.0"
+      }
+    }
+  ],
+  "version" : 3
+}
